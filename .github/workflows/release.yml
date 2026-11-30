@@ -17,37 +17,48 @@ jobs:
         id: version
         run: |
           version=$(grep -oP '(?<=VERSION = ")[^"]+' lib/table_sync/version.rb)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=v$version" >> "$GITHUB_OUTPUT"
 
-      - name: Check if release already exists
+      - name: Check what is already released
         id: check
         run: |
-          if gh release view "${{ steps.version.outputs.tag }}" &>/dev/null; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
+          if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null)" = "false" ]; then
+            echo "released=true" >> "$GITHUB_OUTPUT"
           else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "released=false" >> "$GITHUB_OUTPUT"
           fi
+
+          status=$(curl -sS -o /dev/null -w '%{http_code}' "https://rubygems.org/api/v2/rubygems/table_sync/versions/$VERSION.json")
+          case "$status" in
+            200) echo "pushed=true" >> "$GITHUB_OUTPUT" ;;
+            404) echo "pushed=false" >> "$GITHUB_OUTPUT" ;;
+            *) echo "RubyGems answered HTTP $status" && exit 1 ;;
+          esac
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
 
       - uses: ruby/setup-ruby@v1
-        if: steps.check.outputs.exists == 'false'
+        if: steps.check.outputs.released == 'false'
         with:
           ruby-version: "3.4"
 
       - name: Build gem
-        if: steps.check.outputs.exists == 'false'
+        if: steps.check.outputs.released == 'false'
         run: gem build table_sync.gemspec
 
       - name: Push gem to RubyGems
-        if: steps.check.outputs.exists == 'false'
-        run: gem push *.gem
+        if: steps.check.outputs.released == 'false' && steps.check.outputs.pushed == 'false'
+        run: gem push ./*.gem
         env:
           GEM_HOST_API_KEY: ${{ secrets.GEM_HOST_API_KEY }}
 
       - uses: softprops/action-gh-release@v3
-        if: steps.check.outputs.exists == 'false'
+        if: steps.check.outputs.released == 'false'
         with:
           tag_name: ${{ steps.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
           files: "*.gem"
           generate_release_notes: true
