@@ -10,4 +10,5 @@ jobs:
     permissions:
       contents: write
     uses: umbrellio/github-workflows/.github/workflows/gem-release.yml@v1
-    secrets: inherit
+    secrets:
+      GEM_HOST_API_KEY: ${{ secrets.GEM_HOST_API_KEY }}
