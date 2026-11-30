@@ -1,0 +1,14 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - master
+
+jobs:
+  release:
+    permissions:
+      contents: write
+    uses: umbrellio/github-workflows/.github/workflows/gem-release.yml@v1
+    secrets:
+      GEM_HOST_API_KEY: ${{ secrets.GEM_HOST_API_KEY }}
