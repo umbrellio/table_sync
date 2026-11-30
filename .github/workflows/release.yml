@@ -44,11 +44,13 @@ jobs:
           esac
           echo "pushed=$pushed" >> "$GITHUB_OUTPUT"
 
-          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
-            tagged=true
-          else
-            tagged=false
-          fi
+          rc=0
+          git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null || rc=$?
+          case "$rc" in
+            0) tagged=true ;;
+            2) tagged=false ;;
+            *) echo "Tag lookup failed with exit code $rc" && exit 1 ;;
+          esac
           echo "tagged=$tagged" >> "$GITHUB_OUTPUT"
 
           if [ "$released" = "false" ] && [ "$pushed" = "true" ] && [ "$tagged" = "false" ]; then
