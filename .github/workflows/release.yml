@@ -59,14 +59,6 @@ jobs:
           TAG: ${{ steps.version.outputs.tag }}
           VERSION: ${{ steps.version.outputs.version }}
 
-      - name: Tag the release commit
-        if: steps.check.outputs.released == 'false' && steps.check.outputs.tagged == 'false'
-        run: |
-          git tag "$TAG" "$GITHUB_SHA"
-          git push origin "$TAG"
-        env:
-          TAG: ${{ steps.version.outputs.tag }}
-
       - name: Check out the tagged commit
         if: steps.check.outputs.released == 'false' && steps.check.outputs.tagged == 'true'
         run: |
@@ -80,13 +72,28 @@ jobs:
         with:
           ruby-version: "3.4"
 
-      - name: Build and push gem
+      - name: Build gem
+        if: steps.check.outputs.released == 'false' && steps.check.outputs.pushed == 'false'
+        run: gem build table_sync.gemspec
+
+      - name: Tag the release commit
+        if: steps.check.outputs.released == 'false' && steps.check.outputs.tagged == 'false'
+        run: |
+          git tag "$TAG" "$GITHUB_SHA"
+          git push origin "$TAG"
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+
+      - name: Push gem to RubyGems
         if: steps.check.outputs.released == 'false' && steps.check.outputs.pushed == 'false'
         run: |
-          gem build table_sync.gemspec
-          gem push ./*.gem
+          gem push ./*.gem || {
+            echo "gem push failed; if RubyGems rejected the package, delete the $TAG tag before retrying from a fixed commit"
+            exit 1
+          }
         env:
           GEM_HOST_API_KEY: ${{ secrets.GEM_HOST_API_KEY }}
+          TAG: ${{ steps.version.outputs.tag }}
 
       - name: Fetch the published gem
         if: steps.check.outputs.released == 'false' && steps.check.outputs.pushed == 'true'
